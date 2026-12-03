@@ -15,6 +15,6 @@ WORKDIR /app
 
 COPY --from=build /app/simple-rtmp-restreamer .
 
-RUN apk --no-cache add ca-certificates tzdata
+RUN apk --no-cache add ca-certificates tzdata ffmpeg
 
 ENTRYPOINT ["/app/simple-rtmp-restreamer"]

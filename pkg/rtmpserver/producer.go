@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/kbats183/simple-rtmp-restreamer/pkg/metrics"
+	"github.com/kbats183/simple-rtmp-restreamer/pkg/quality"
 	"github.com/kbats183/simple-rtmp-restreamer/pkg/registry"
 	"github.com/kbats183/simple-rtmp-restreamer/pkg/rtmpserver/medias"
 	"github.com/yapingcat/gomedia/go-codec"
@@ -22,6 +23,7 @@ type MediaProducer struct {
 	quit               chan struct{}
 	die                sync.Once
 	stream             *registry.Stream
+	audio              *quality.SilenceAnalyzer
 }
 
 func newMediaProducer(name string, sess *MediaSession, stream *registry.Stream) *MediaProducer {
@@ -36,6 +38,7 @@ func newMediaProducer(name string, sess *MediaSession, stream *registry.Stream) 
 
 func (prod *MediaProducer) start() {
 	sess := prod.session
+	prod.audio = quality.NewSilenceAnalyzer(prod.name)
 	metrics.IngestActive.WithLabelValues(prod.name).Set(1)
 	sess.handle.OnFrame(func(cid codec.CodecID, pts, dts uint32, frame []byte) {
 		if prod.currentFramesBatch == nil {
@@ -51,6 +54,9 @@ func (prod *MediaProducer) start() {
 			IsIFrame: isIFrame,
 		})
 		recordIngestFrame(prod.name, cid, len(frame), isIFrame)
+		if cid == codec.CODECID_AUDIO_AAC {
+			prod.audio.OfferAAC(frame)
+		}
 
 		since := time.Since(prod.currentFramesBatch.StartTime)
 		if since >= time.Second || isIFrame {
@@ -87,6 +93,9 @@ func evaluateBitrate(bytes int, since time.Duration) uint {
 
 func (prod *MediaProducer) stop() {
 	prod.die.Do(func() {
+		if prod.audio != nil {
+			prod.audio.Close()
+		}
 		close(prod.quit)
 		// center.unRegister(prod.name) // should i unregister here?
 	})

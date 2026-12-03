@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"net/http"
+	"sync"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
@@ -42,6 +43,13 @@ var (
 		Namespace: namespace,
 		Name:      "ingest_active",
 		Help:      "1 if a publisher is currently sending the stream, 0 otherwise.",
+	}, []string{labelStream})
+
+	// ingestAudioSilence distinguishes confirmed silence from unavailable analysis
+	ingestAudioSilence = factory.NewGaugeVec(prometheus.GaugeOpts{
+		Namespace: namespace,
+		Name:      "ingest_audio_silence",
+		Help:      "AAC silence state: 1 for confirmed silence, 0 for no detected silence, -1 for unavailable analysis.",
 	}, []string{labelStream})
 
 	// IngestFrames gives the frame rate of the incoming stream per audio/video track
@@ -123,11 +131,25 @@ var pushVecs = []*prometheus.MetricVec{
 
 var streamVecs = append([]*prometheus.MetricVec{
 	IngestActive.MetricVec,
+	ingestAudioSilence.MetricVec,
 	IngestFrames.MetricVec,
 	IngestBytes.MetricVec,
 	IngestKeyframes.MetricVec,
 	StreamDroppedBatches.MetricVec,
 }, pushVecs...)
+
+var audioSessionMu sync.Mutex
+
+// NewAudioSilenceGauge gives this publisher its own gauge handle. Late updates
+// from a previous publisher with the same stream name go to its detached gauge.
+func NewAudioSilenceGauge(stream string) prometheus.Gauge {
+	audioSessionMu.Lock()
+	defer audioSessionMu.Unlock()
+	ingestAudioSilence.DeleteLabelValues(stream)
+	g := ingestAudioSilence.WithLabelValues(stream)
+	g.Set(-1)
+	return g
+}
 
 // PushLabels returns the label set identifying a push target series.
 func PushLabels(stream, target string) prometheus.Labels {
