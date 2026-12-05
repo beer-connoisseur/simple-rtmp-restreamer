@@ -446,7 +446,7 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 12,
+        "w": 8,
         "x": 0,
         "y": 6
       },
@@ -515,8 +515,72 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 12,
-        "x": 12,
+        "w": 8,
+        "x": 8,
+        "y": 6
+      }
+    },
+    {
+      "id": 29,
+      "type": "stat",
+      "title": "White noise",
+      "description": "Sustained noise-like AAC audio in the mono 8 kHz analysis signal. Suspected noise requires five consecutive seconds above the level threshold.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "restreamer_ingest_audio_white_noise{stream=~\"$stream\"} and (restreamer_ingest_active == 1)",
+          "legendFormat": "{{stream}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 1,
+                  "text": "No noise detected",
+                  "color": "green"
+                },
+                "1": {
+                  "index": 2,
+                  "text": "Suspected white noise",
+                  "color": "red"
+                },
+                "-1": {
+                  "index": 0,
+                  "text": "Unavailable",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 16,
         "y": 6
       }
     },

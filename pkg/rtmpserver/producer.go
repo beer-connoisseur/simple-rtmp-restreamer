@@ -23,7 +23,7 @@ type MediaProducer struct {
 	quit               chan struct{}
 	die                sync.Once
 	stream             *registry.Stream
-	audio              *quality.SilenceAnalyzer
+	audio              *quality.AudioAnalyzer
 }
 
 func newMediaProducer(name string, sess *MediaSession, stream *registry.Stream) *MediaProducer {
@@ -38,7 +38,7 @@ func newMediaProducer(name string, sess *MediaSession, stream *registry.Stream) 
 
 func (prod *MediaProducer) start() {
 	sess := prod.session
-	prod.audio = quality.NewSilenceAnalyzer(prod.name)
+	prod.audio = quality.NewAudioAnalyzer(prod.name)
 	metrics.IngestActive.WithLabelValues(prod.name).Set(1)
 	sess.handle.OnFrame(func(cid codec.CodecID, pts, dts uint32, frame []byte) {
 		if prod.currentFramesBatch == nil {
