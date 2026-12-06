@@ -24,6 +24,7 @@ type MediaProducer struct {
 	die                sync.Once
 	stream             *registry.Stream
 	audio              *quality.AudioAnalyzer
+	video              *quality.VideoAnalyzer
 }
 
 func newMediaProducer(name string, sess *MediaSession, stream *registry.Stream) *MediaProducer {
@@ -39,6 +40,7 @@ func newMediaProducer(name string, sess *MediaSession, stream *registry.Stream) 
 func (prod *MediaProducer) start() {
 	sess := prod.session
 	prod.audio = quality.NewAudioAnalyzer(prod.name)
+	prod.video = quality.NewVideoAnalyzer(prod.name)
 	metrics.IngestActive.WithLabelValues(prod.name).Set(1)
 	sess.handle.OnFrame(func(cid codec.CodecID, pts, dts uint32, frame []byte) {
 		if prod.currentFramesBatch == nil {
@@ -54,8 +56,13 @@ func (prod *MediaProducer) start() {
 			IsIFrame: isIFrame,
 		})
 		recordIngestFrame(prod.name, cid, len(frame), isIFrame)
-		if cid == codec.CODECID_AUDIO_AAC || cid == codec.CODECID_AUDIO_MP3 {
+		switch cid {
+		case codec.CODECID_AUDIO_AAC, codec.CODECID_AUDIO_MP3:
 			prod.audio.Offer(cid, frame)
+		case codec.CODECID_VIDEO_H264, codec.CODECID_VIDEO_H265:
+			prod.video.Offer(cid, pts, dts, frame, isIFrame)
+		default:
+			// Other codecs bypass quality analysis and continue through normal batch delivery
 		}
 
 		since := time.Since(prod.currentFramesBatch.StartTime)
@@ -95,6 +102,9 @@ func (prod *MediaProducer) stop() {
 	prod.die.Do(func() {
 		if prod.audio != nil {
 			prod.audio.Close()
+		}
+		if prod.video != nil {
+			prod.video.Close()
 		}
 		close(prod.quit)
 		// center.unRegister(prod.name) // should i unregister here?

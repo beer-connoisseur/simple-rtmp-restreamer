@@ -14,6 +14,7 @@ import (
 
 type mediaPacket struct {
 	cid      codec.CodecID
+	pts, dts uint32
 	canStart bool
 	seq      uint64
 	data     []byte
@@ -45,6 +46,26 @@ func NewAudioAnalyzer(stream string) *AudioAnalyzer {
 
 func (a *AudioAnalyzer) Offer(cid codec.CodecID, data []byte) {
 	a.offer(mediaPacket{cid: cid, data: data, canStart: true})
+}
+
+type VideoAnalyzer struct {
+	*analyzer
+}
+
+func NewVideoAnalyzer(stream string) *VideoAnalyzer {
+	const queueSize = 16
+	black := metrics.NewBlackScreenGauge(stream)
+	logger := slog.Default().With("stream", stream)
+	start := func(ctx context.Context, cid codec.CodecID) (*decoder, error) {
+		return startVideoDecoder(ctx, cid, logger, black.Set)
+	}
+	return &VideoAnalyzer{newAnalyzer(queueSize, logger, "video_analysis_unavailable", start, func() {
+		black.Set(-1)
+	})}
+}
+
+func (a *VideoAnalyzer) Offer(cid codec.CodecID, pts, dts uint32, data []byte, key bool) {
+	a.offer(mediaPacket{cid: cid, pts: pts, dts: dts, data: data, canStart: key})
 }
 
 type startDecoderFunc func(context.Context, codec.CodecID) (*decoder, error)

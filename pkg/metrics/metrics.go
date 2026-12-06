@@ -59,6 +59,12 @@ var (
 		Help:      "AAC or MP3 white noise state: 1 for suspected white noise, 0 for no detection, -1 for unavailable analysis.",
 	}, []string{labelStream})
 
+	ingestVideoBlack = factory.NewGaugeVec(prometheus.GaugeOpts{
+		Namespace: namespace,
+		Name:      "ingest_video_black_screen",
+		Help:      "Incoming video: 1 for a sustained black screen, 0 for no confirmed black screen, -1 for unavailable analysis.",
+	}, []string{labelStream})
+
 	// IngestFrames gives the frame rate of the incoming stream per audio/video track
 	// Alert: video FPS dropped or the audio track disappeared
 	IngestFrames = factory.NewCounterVec(prometheus.CounterOpts{
@@ -140,22 +146,29 @@ var streamVecs = append([]*prometheus.MetricVec{
 	IngestActive.MetricVec,
 	ingestAudioSilence.MetricVec,
 	ingestAudioWhiteNoise.MetricVec,
+	ingestVideoBlack.MetricVec,
 	IngestFrames.MetricVec,
 	IngestBytes.MetricVec,
 	IngestKeyframes.MetricVec,
 	StreamDroppedBatches.MetricVec,
 }, pushVecs...)
 
-var audioSessionMu sync.Mutex
+var qualitySessionMu sync.Mutex
 
 // NewAudioQualityGauges starts a new publisher session for both detectors.
 func NewAudioQualityGauges(stream string) (silence, whiteNoise prometheus.Gauge) {
-	audioSessionMu.Lock()
-	defer audioSessionMu.Unlock()
-	return newAudioGauge(ingestAudioSilence, stream), newAudioGauge(ingestAudioWhiteNoise, stream)
+	qualitySessionMu.Lock()
+	defer qualitySessionMu.Unlock()
+	return newQualityGauge(ingestAudioSilence, stream), newQualityGauge(ingestAudioWhiteNoise, stream)
 }
 
-func newAudioGauge(vec *prometheus.GaugeVec, stream string) prometheus.Gauge {
+func NewBlackScreenGauge(stream string) prometheus.Gauge {
+	qualitySessionMu.Lock()
+	defer qualitySessionMu.Unlock()
+	return newQualityGauge(ingestVideoBlack, stream)
+}
+
+func newQualityGauge(vec *prometheus.GaugeVec, stream string) prometheus.Gauge {
 	vec.DeleteLabelValues(stream)
 	g := vec.WithLabelValues(stream)
 	g.Set(-1)

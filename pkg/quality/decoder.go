@@ -1,6 +1,7 @@
 package quality
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yapingcat/gomedia/go-codec"
+	"github.com/yapingcat/gomedia/go-mpeg2"
 )
 
 // A decoder reads one continuous stream of a single codec
@@ -53,6 +55,39 @@ func startAudioDecoder(ctx context.Context, cid codec.CodecID, logger *slog.Logg
 		},
 		readMetadata: func(r io.Reader) error {
 			return logSilenceEvents(r, logger, setSilence)
+		},
+	}
+	return cfg.start(ctx)
+}
+
+func startVideoDecoder(ctx context.Context, cid codec.CodecID, logger *slog.Logger, setBlack func(float64)) (*decoder, error) {
+	var format mpeg2.TS_STREAM_TYPE
+	switch cid {
+	case codec.CODECID_VIDEO_H264:
+		format = mpeg2.TS_STREAM_H264
+	case codec.CODECID_VIDEO_H265:
+		format = mpeg2.TS_STREAM_H265
+	default:
+		return nil, fmt.Errorf("unsupported video codec %d", cid)
+	}
+	// MPEG-TS carries the publisher's presentation times into FFmpeg
+	mux := mpeg2.NewTSMuxer()
+	pid := mux.AddStream(format)
+	var buffer bytes.Buffer
+	mux.OnPacket = func(packet []byte) { buffer.Write(packet) }
+	cfg := decoderConfig{
+		args: decoderArgs("mpegts", "32768", "1",
+			"-filter_threads", "1", "-vf", blackScreenFilter, "-f", "null", "-"),
+		timeoutReason: "no decoded video samples for five seconds",
+		writeFrame: func(w io.Writer, frame mediaPacket) error {
+			if err := mux.Write(pid, frame.data, uint64(frame.pts), uint64(frame.dts)); err != nil {
+				return err
+			}
+			_, err := buffer.WriteTo(w)
+			return err
+		},
+		readOutput: func(r io.Reader, watchdog *time.Timer) error {
+			return readBlackScreen(r, setBlack, logger, watchdog)
 		},
 	}
 	return cfg.start(ctx)
