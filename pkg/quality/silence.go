@@ -10,13 +10,13 @@ import (
 
 const silenceMetadataFilter = `ametadata=mode=add:key=audio_ready:value=1:enable='eq(n,0)',silencedetect=n=-50dB:d=5,ametadata=mode=print:file='pipe\:2':direct=1`
 
-func (a *AudioAnalyzer) logSilenceEvents(output io.Reader, logger *slog.Logger) error {
+func logSilenceEvents(output io.Reader, logger *slog.Logger, setState func(float64)) error {
 	scanner := bufio.NewScanner(output)
 	var start float64
 	for scanner.Scan() {
 		line := scanner.Text()
 		if line == "audio_ready=1" {
-			a.setSilence(0)
+			setState(0)
 			continue
 		}
 		key, raw, ok := strings.Cut(line, "=")
@@ -29,11 +29,11 @@ func (a *AudioAnalyzer) logSilenceEvents(output io.Reader, logger *slog.Logger) 
 		}
 		switch key {
 		case "lavfi.silence_start":
-			a.setSilence(1)
+			setState(1)
 			start = value
 			logger.Info("audio_silence_started", "audio_offset_seconds", start)
 		case "lavfi.silence_end":
-			a.setSilence(0)
+			setState(0)
 			logger.Info("audio_silence_ended", "audio_offset_seconds", value, "duration_seconds", value-start)
 		}
 	}

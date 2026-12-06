@@ -1,0 +1,119 @@
+package quality
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os/exec"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/yapingcat/gomedia/go-codec"
+)
+
+// A decoder reads one continuous stream of a single codec
+type decoder struct {
+	write  func(mediaPacket) error
+	cancel context.CancelCauseFunc
+	done   chan struct{}
+	err    error
+}
+
+type decoderConfig struct {
+	args          []string
+	timeoutReason string
+	writeFrame    func(io.Writer, mediaPacket) error
+	readOutput    func(io.Reader, *time.Timer) error
+	readMetadata  func(io.Reader) error // audio silence events on stderr
+}
+
+func startAudioDecoder(ctx context.Context, cid codec.CodecID, logger *slog.Logger, setSilence, setNoise func(float64)) (*decoder, error) {
+	var format string
+	switch cid {
+	case codec.CODECID_AUDIO_AAC:
+		format = "aac"
+	case codec.CODECID_AUDIO_MP3:
+		format = "mp3"
+	default:
+		return nil, fmt.Errorf("unsupported audio codec %d", cid)
+	}
+	cfg := decoderConfig{
+		args: decoderArgs(format, "32", "0",
+			"-af", silenceMetadataFilter, "-ar", strconv.Itoa(noiseSampleRate), "-ac", "1", "-f", "s16le", "pipe:1"),
+		timeoutReason: "no decoded PCM windows for five seconds",
+		writeFrame: func(w io.Writer, frame mediaPacket) error {
+			_, err := w.Write(frame.data)
+			return err
+		},
+		readOutput: func(r io.Reader, watchdog *time.Timer) error {
+			return detectWhiteNoise(r, logger, setNoise, watchdog)
+		},
+		readMetadata: func(r io.Reader) error {
+			return logSilenceEvents(r, logger, setSilence)
+		},
+	}
+	return cfg.start(ctx)
+}
+
+func decoderArgs(format, probeSize, analyzeDuration string, output ...string) []string {
+	return append([]string{"-nostdin", "-loglevel", "error", "-xerror", "-threads", "1",
+		"-f", format, "-probesize", probeSize, "-analyzeduration", analyzeDuration, "-i", "pipe:0"}, output...)
+}
+
+func (cfg decoderConfig) start(parent context.Context) (*decoder, error) {
+	ctx, cancel := context.WithCancelCause(parent)
+	cmd := exec.CommandContext(ctx, "ffmpeg", cfg.args...)
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		cancel(nil)
+		return nil, err
+	}
+	output, err := cmd.StdoutPipe()
+	if err != nil {
+		cancel(nil)
+		_ = input.Close()
+		return nil, err
+	}
+	var metadata io.ReadCloser
+	if cfg.readMetadata != nil {
+		metadata, err = cmd.StderrPipe()
+		if err != nil {
+			cancel(nil)
+			_ = input.Close()
+			_ = output.Close()
+			return nil, err
+		}
+	}
+	if err = cmd.Start(); err != nil {
+		cancel(nil)
+		return nil, err
+	}
+	d := &decoder{
+		write:  func(p mediaPacket) error { return cfg.writeFrame(input, p) },
+		cancel: cancel,
+		done:   make(chan struct{}),
+	}
+	watchdog := startDecoderWatchdog(cancel, cfg.timeoutReason)
+	var readers sync.WaitGroup
+	readers.Go(func() {
+		cancel(cfg.readOutput(output, watchdog))
+	})
+	if metadata != nil {
+		readers.Go(func() {
+			cancel(cfg.readMetadata(metadata))
+		})
+	}
+	go func() {
+		defer close(d.done)
+		readers.Wait()
+		watchdog.Stop()
+		d.err = cmd.Wait()
+		if cause := context.Cause(ctx); !errors.Is(cause, context.Canceled) {
+			d.err = errors.Join(cause, d.err)
+		}
+	}()
+	return d, nil
+}

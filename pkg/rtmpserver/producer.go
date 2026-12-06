@@ -54,8 +54,8 @@ func (prod *MediaProducer) start() {
 			IsIFrame: isIFrame,
 		})
 		recordIngestFrame(prod.name, cid, len(frame), isIFrame)
-		if cid == codec.CODECID_AUDIO_AAC {
-			prod.audio.OfferAAC(frame)
+		if cid == codec.CODECID_AUDIO_AAC || cid == codec.CODECID_AUDIO_MP3 {
+			prod.audio.Offer(cid, frame)
 		}
 
 		since := time.Since(prod.currentFramesBatch.StartTime)

@@ -460,7 +460,7 @@
       "id": 28,
       "type": "stat",
       "title": "Audio silence",
-      "description": "Current AAC analysis for each live stream. Silence is confirmed after 5 continuous seconds below −50 dBFS. Unavailable means audio analysis is waiting for decoded audio or has stopped.",
+      "description": "Current AAC or MP3 analysis for each live stream. Silence is confirmed after 5 continuous seconds below −50 dBFS. Unavailable means audio analysis is waiting for decoded audio or has stopped.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -524,7 +524,7 @@
       "id": 29,
       "type": "stat",
       "title": "White noise",
-      "description": "Sustained noise-like AAC audio in the mono 8 kHz analysis signal. Suspected noise requires five consecutive seconds above the level threshold.",
+      "description": "Sustained noise-like audio on AAC or MP3 streams. Detection uses five consecutive seconds of decoded mono audio at 8 kHz.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

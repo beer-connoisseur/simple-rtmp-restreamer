@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"math"
+	"time"
 )
 
 // FFmpeg supplies mono signed 16-bit PCM at 8 kHz. A quarter-second window
@@ -56,7 +57,7 @@ func resemblesWhiteNoise(samples []float64) bool {
 	return math.Sqrt(sumSquares/lags) <= maxRMSCorrelation
 }
 
-func detectWhiteNoise(pcm io.Reader, logger *slog.Logger, setState func(float64)) error {
+func detectWhiteNoise(pcm io.Reader, logger *slog.Logger, setState func(float64), watchdog *time.Timer) error {
 	var raw [2 * noiseWindowSamples]byte
 	var samples [noiseWindowSamples]float64
 	var windows, consecutive int
@@ -68,6 +69,7 @@ func detectWhiteNoise(pcm io.Reader, logger *slog.Logger, setState func(float64)
 		if err != nil {
 			return err
 		}
+		watchdog.Reset(decoderTimeout)
 		if windows == 0 {
 			setState(0)
 		}

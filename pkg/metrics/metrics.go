@@ -49,14 +49,14 @@ var (
 	ingestAudioSilence = factory.NewGaugeVec(prometheus.GaugeOpts{
 		Namespace: namespace,
 		Name:      "ingest_audio_silence",
-		Help:      "AAC silence state: 1 for confirmed silence, 0 for no detected silence, -1 for unavailable analysis.",
+		Help:      "AAC or MP3 silence state: 1 for confirmed silence, 0 for no detected silence, -1 for unavailable analysis.",
 	}, []string{labelStream})
 
 	// ingestAudioWhiteNoise shows a sustained broadband noise-like signal on the incoming audio
 	ingestAudioWhiteNoise = factory.NewGaugeVec(prometheus.GaugeOpts{
 		Namespace: namespace,
 		Name:      "ingest_audio_white_noise",
-		Help:      "AAC white noise state: 1 for suspected white noise, 0 for no detection, -1 for unavailable analysis.",
+		Help:      "AAC or MP3 white noise state: 1 for suspected white noise, 0 for no detection, -1 for unavailable analysis.",
 	}, []string{labelStream})
 
 	// IngestFrames gives the frame rate of the incoming stream per audio/video track
