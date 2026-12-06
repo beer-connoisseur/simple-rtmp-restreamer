@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-// Both filters see the same real frames. A -48 dB tolerance admits about one
-// 8-bit level of mean absolute difference when a still picture is re-encoded
+// Sample decoded keyframes at most twice a second, even for all-intra video
+// A -48 dB tolerance admits about one 8-bit level of mean absolute difference
 var videoQualityFilter = `select='isnan(prev_selected_t)+gte(abs(t-prev_selected_t),0.5)',` +
 	`scale=160:90:flags=area:out_range=full,format=yuv420p,` +
 	`freezedetect=n=-48dB:d=` + strconv.Itoa(freezeSeconds) +
@@ -31,7 +31,7 @@ func readVideoQuality(output io.Reader, setBlack, setFrozen func(float64), logge
 				return err
 			}
 			first := strings.HasPrefix(line, "frame:0 ")
-			if first || next < timestamp || next-timestamp >= decoderTimeout.Seconds() {
+			if first || next < timestamp || next-timestamp >= videoKeyframeTimeout.Seconds() {
 				black = blackScreen{start: -1}
 				frozen.resetContinuity(next, first)
 			}
@@ -45,16 +45,16 @@ func readVideoQuality(output io.Reader, setBlack, setFrozen func(float64), logge
 			if err != nil {
 				return err
 			}
-			watchdog.Reset(decoderTimeout)
+			watchdog.Reset(videoKeyframeTimeout)
+			// blackframe runs after freezedetect. Commit the state once per sample:
+			// a returning motion frame may carry both freeze_start and freeze_end
+			frozen.observe(timestamp, logger, setFrozen)
 			black.observe(timestamp, percent, logger, setBlack)
 		case "lavfi.freezedetect.freeze_start":
 			frozen.still = true
 		case "lavfi.freezedetect.freeze_end":
 			frozen.still = false
-		default:
-			continue
 		}
-		frozen.observe(timestamp, logger, setFrozen)
 	}
 	return scanner.Err()
 }

@@ -25,11 +25,12 @@ type decoder struct {
 }
 
 type decoderConfig struct {
-	args          []string
-	timeoutReason string
-	writeFrame    func(io.Writer, mediaPacket) error
-	readOutput    func(io.Reader, *time.Timer) error
-	readMetadata  func(io.Reader) error // audio silence events on stderr
+	args           []string
+	startupTimeout time.Duration
+	timeoutReason  string
+	writeFrame     func(io.Writer, mediaPacket) error
+	readOutput     func(io.Reader, *time.Timer) error
+	readMetadata   func(io.Reader) error // audio silence events on stderr
 }
 
 func startAudioDecoder(ctx context.Context, cid codec.CodecID, logger *slog.Logger, setSilence, setNoise func(float64)) (*decoder, error) {
@@ -43,9 +44,9 @@ func startAudioDecoder(ctx context.Context, cid codec.CodecID, logger *slog.Logg
 		return nil, fmt.Errorf("unsupported audio codec %d", cid)
 	}
 	cfg := decoderConfig{
-		args: decoderArgs(format, "32", "0",
-			"-af", silenceMetadataFilter, "-ar", strconv.Itoa(noiseSampleRate), "-ac", "1", "-f", "s16le", "pipe:1"),
-		timeoutReason: "no decoded PCM windows for five seconds",
+		args:           audioDecoderArgs(format),
+		startupTimeout: audioDecoderTimeout,
+		timeoutReason:  "no decoded PCM windows for five seconds",
 		writeFrame: func(w io.Writer, frame mediaPacket) error {
 			_, err := w.Write(frame.data)
 			return err
@@ -76,9 +77,11 @@ func startVideoDecoder(ctx context.Context, cid codec.CodecID, logger *slog.Logg
 	var buffer bytes.Buffer
 	mux.OnPacket = func(packet []byte) { buffer.Write(packet) }
 	cfg := decoderConfig{
-		args: decoderArgs("mpegts", "32768", "1",
-			"-filter_threads", "1", "-vf", videoQualityFilter, "-f", "null", "-"),
-		timeoutReason: "no decoded video samples for five seconds",
+		args: videoDecoderArgs(),
+		// The TS parser and decoder can buffer several sparse frames before
+		// emitting the first picture. Subsequent samples use videoKeyframeTimeout
+		startupTimeout: 4 * videoKeyframeTimeout,
+		timeoutReason:  "timed out waiting for a decoded video keyframe",
 		writeFrame: func(w io.Writer, frame mediaPacket) error {
 			if err := mux.Write(pid, frame.data, uint64(frame.pts), uint64(frame.dts)); err != nil {
 				return err
@@ -93,9 +96,23 @@ func startVideoDecoder(ctx context.Context, cid codec.CodecID, logger *slog.Logg
 	return cfg.start(ctx)
 }
 
-func decoderArgs(format, probeSize, analyzeDuration string, output ...string) []string {
-	return append([]string{"-nostdin", "-loglevel", "error", "-xerror", "-threads", "1",
-		"-f", format, "-probesize", probeSize, "-analyzeduration", analyzeDuration, "-i", "pipe:0"}, output...)
+func decoderInputArgs(format, probeSize, analyzeDuration string) []string {
+	return []string{"-nostdin", "-loglevel", "error", "-xerror", "-threads", "1",
+		"-f", format, "-probesize", probeSize, "-analyzeduration", analyzeDuration}
+}
+
+func audioDecoderArgs(format string) []string {
+	return append(decoderInputArgs(format, "32", "0"), "-i", "pipe:0",
+		"-af", silenceMetadataFilter, "-ar", strconv.Itoa(noiseSampleRate), "-ac", "1", "-f", "s16le", "pipe:1")
+}
+
+func videoDecoderArgs() []string {
+	// Input is known MPEG-TS with timestamped keyframes. Probing for FPS can
+	// consume several GOPs. Keep parsing enabled to assemble large pictures
+	return append(decoderInputArgs("mpegts", "32", "1"),
+		"-fpsprobesize", "0", "-flags", "low_delay",
+		"-skip_frame", "nokey", "-i", "pipe:0",
+		"-filter_threads", "1", "-vf", videoQualityFilter, "-f", "null", "-")
 }
 
 func (cfg decoderConfig) start(parent context.Context) (*decoder, error) {
@@ -131,7 +148,7 @@ func (cfg decoderConfig) start(parent context.Context) (*decoder, error) {
 		cancel: cancel,
 		done:   make(chan struct{}),
 	}
-	watchdog := startDecoderWatchdog(cancel, cfg.timeoutReason)
+	watchdog := startDecoderWatchdog(cancel, cfg.startupTimeout, cfg.timeoutReason)
 	var readers sync.WaitGroup
 	readers.Go(func() {
 		cancel(cfg.readOutput(output, watchdog))

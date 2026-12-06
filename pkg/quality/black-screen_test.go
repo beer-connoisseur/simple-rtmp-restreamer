@@ -14,7 +14,7 @@ func TestBlackScreenConfirmation(t *testing.T) {
 	// A bright frame and a gap in input must both interrupt confirmation.
 	samples := []struct{ second, blackPercent int }{
 		{0, 100}, {3, 100}, {4, 97},
-		{5, 98}, {12, 100}, {15, 98}, {17, 100}, {18, 0},
+		{5, 98}, {20, 100}, {26, 98}, {30, 98}, {31, 0},
 	}
 	var metadata strings.Builder
 	for i, s := range samples {

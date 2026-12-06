@@ -14,7 +14,7 @@ func TestAudioWatchdogRequiresCompletePCMWindows(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancelCause(t.Context())
 		defer cancel(nil)
-		watchdog := startDecoderWatchdog(cancel, "no PCM")
+		watchdog := startDecoderWatchdog(cancel, audioDecoderTimeout, "no PCM")
 		defer watchdog.Stop()
 		reader, writer := io.Pipe()
 		defer writer.Close()

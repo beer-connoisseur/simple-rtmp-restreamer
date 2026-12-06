@@ -8,7 +8,7 @@ type blackScreen struct {
 }
 
 func (b *blackScreen) observe(timestamp float64, percent int, logger *slog.Logger, setState func(float64)) {
-	const confirmSeconds = 5
+	const confirmSeconds = 10
 	switch {
 	case percent < 98:
 		if b.confirmed {

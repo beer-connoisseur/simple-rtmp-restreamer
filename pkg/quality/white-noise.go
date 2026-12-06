@@ -69,7 +69,7 @@ func detectWhiteNoise(pcm io.Reader, logger *slog.Logger, setState func(float64)
 		if err != nil {
 			return err
 		}
-		watchdog.Reset(decoderTimeout)
+		watchdog.Reset(audioDecoderTimeout)
 		if windows == 0 {
 			setState(0)
 		}

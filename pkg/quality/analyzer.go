@@ -15,7 +15,6 @@ import (
 type mediaPacket struct {
 	cid      codec.CodecID
 	pts, dts uint32
-	canStart bool
 	seq      uint64
 	data     []byte
 }
@@ -45,7 +44,7 @@ func NewAudioAnalyzer(stream string) *AudioAnalyzer {
 }
 
 func (a *AudioAnalyzer) Offer(cid codec.CodecID, data []byte) {
-	a.offer(mediaPacket{cid: cid, data: data, canStart: true})
+	a.offer(mediaPacket{cid: cid, data: data})
 }
 
 type VideoAnalyzer struct {
@@ -66,7 +65,12 @@ func NewVideoAnalyzer(stream string) *VideoAnalyzer {
 }
 
 func (a *VideoAnalyzer) Offer(cid codec.CodecID, pts, dts uint32, data []byte, key bool) {
-	a.offer(mediaPacket{cid: cid, pts: pts, dts: dts, data: data, canStart: key})
+	if !key {
+		return
+	}
+	// GoMedia supplies Annex B keyframes with the RTMP sequence header's
+	// parameter sets. Queue the whole access unit so a fresh decoder can start
+	a.offer(mediaPacket{cid: cid, pts: pts, dts: dts, data: data})
 }
 
 type startDecoderFunc func(context.Context, codec.CodecID) (*decoder, error)
@@ -134,7 +138,7 @@ func (a *analyzer) run(ctx context.Context, logger *slog.Logger, unavailableEven
 				stop(nil)
 			}
 			if active == nil {
-				if !frame.canStart || time.Now().Before(retryAfter) {
+				if time.Now().Before(retryAfter) {
 					continue
 				}
 				started, err := start(ctx, frame.cid)

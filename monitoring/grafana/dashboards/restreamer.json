@@ -588,7 +588,7 @@
       "id": 30,
       "type": "stat",
       "title": "Black screen",
-      "description": "Incoming H.264 or H.265 video. A black screen is confirmed after five seconds with at least 98% dark pixels in sampled frames.",
+      "description": "A black screen is confirmed when at least 98% of pixels are dark in every sampled H.264 or H.265 keyframe over ten seconds. A brighter sample clears the state.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -652,7 +652,7 @@
       "id": 31,
       "type": "stat",
       "title": "Frozen image",
-      "description": "Suspected freeze after 30 seconds of nearly unchanged incoming H.264 or H.265 imagery. A static lecture slide can also trigger this state.",
+      "description": "Suspected freeze after 30 seconds of nearly identical H.264 or H.265 keyframes. A static slide or motion confined to the interval between samples can also trigger this state.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
