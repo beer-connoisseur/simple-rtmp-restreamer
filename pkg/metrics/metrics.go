@@ -65,6 +65,13 @@ var (
 		Help:      "Incoming video: 1 for a sustained black screen, 0 for no confirmed black screen, -1 for unavailable analysis.",
 	}, []string{labelStream})
 
+	// A static lecture slide can also produce this state
+	ingestVideoFrozen = factory.NewGaugeVec(prometheus.GaugeOpts{
+		Namespace: namespace,
+		Name:      "ingest_video_frozen",
+		Help:      "Incoming video: 1 for sustained still imagery, 0 for no confirmed freeze, -1 for unavailable analysis.",
+	}, []string{labelStream})
+
 	// IngestFrames gives the frame rate of the incoming stream per audio/video track
 	// Alert: video FPS dropped or the audio track disappeared
 	IngestFrames = factory.NewCounterVec(prometheus.CounterOpts{
@@ -147,6 +154,7 @@ var streamVecs = append([]*prometheus.MetricVec{
 	ingestAudioSilence.MetricVec,
 	ingestAudioWhiteNoise.MetricVec,
 	ingestVideoBlack.MetricVec,
+	ingestVideoFrozen.MetricVec,
 	IngestFrames.MetricVec,
 	IngestBytes.MetricVec,
 	IngestKeyframes.MetricVec,
@@ -166,6 +174,12 @@ func NewBlackScreenGauge(stream string) prometheus.Gauge {
 	qualitySessionMu.Lock()
 	defer qualitySessionMu.Unlock()
 	return newQualityGauge(ingestVideoBlack, stream)
+}
+
+func NewVideoQualityGauges(stream string) (black, frozen prometheus.Gauge) {
+	qualitySessionMu.Lock()
+	defer qualitySessionMu.Unlock()
+	return newQualityGauge(ingestVideoBlack, stream), newQualityGauge(ingestVideoFrozen, stream)
 }
 
 func newQualityGauge(vec *prometheus.GaugeVec, stream string) prometheus.Gauge {

@@ -60,7 +60,7 @@ func startAudioDecoder(ctx context.Context, cid codec.CodecID, logger *slog.Logg
 	return cfg.start(ctx)
 }
 
-func startVideoDecoder(ctx context.Context, cid codec.CodecID, logger *slog.Logger, setBlack func(float64)) (*decoder, error) {
+func startVideoDecoder(ctx context.Context, cid codec.CodecID, logger *slog.Logger, setBlack, setFrozen func(float64)) (*decoder, error) {
 	var format mpeg2.TS_STREAM_TYPE
 	switch cid {
 	case codec.CODECID_VIDEO_H264:
@@ -77,7 +77,7 @@ func startVideoDecoder(ctx context.Context, cid codec.CodecID, logger *slog.Logg
 	mux.OnPacket = func(packet []byte) { buffer.Write(packet) }
 	cfg := decoderConfig{
 		args: decoderArgs("mpegts", "32768", "1",
-			"-filter_threads", "1", "-vf", blackScreenFilter, "-f", "null", "-"),
+			"-filter_threads", "1", "-vf", videoQualityFilter, "-f", "null", "-"),
 		timeoutReason: "no decoded video samples for five seconds",
 		writeFrame: func(w io.Writer, frame mediaPacket) error {
 			if err := mux.Write(pid, frame.data, uint64(frame.pts), uint64(frame.dts)); err != nil {
@@ -87,7 +87,7 @@ func startVideoDecoder(ctx context.Context, cid codec.CodecID, logger *slog.Logg
 			return err
 		},
 		readOutput: func(r io.Reader, watchdog *time.Timer) error {
-			return readBlackScreen(r, setBlack, logger, watchdog)
+			return readVideoQuality(r, setBlack, setFrozen, logger, watchdog)
 		},
 	}
 	return cfg.start(ctx)

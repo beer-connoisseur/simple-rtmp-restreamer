@@ -54,13 +54,14 @@ type VideoAnalyzer struct {
 
 func NewVideoAnalyzer(stream string) *VideoAnalyzer {
 	const queueSize = 16
-	black := metrics.NewBlackScreenGauge(stream)
+	black, frozen := metrics.NewVideoQualityGauges(stream)
 	logger := slog.Default().With("stream", stream)
 	start := func(ctx context.Context, cid codec.CodecID) (*decoder, error) {
-		return startVideoDecoder(ctx, cid, logger, black.Set)
+		return startVideoDecoder(ctx, cid, logger, black.Set, frozen.Set)
 	}
 	return &VideoAnalyzer{newAnalyzer(queueSize, logger, "video_analysis_unavailable", start, func() {
 		black.Set(-1)
+		frozen.Set(-1)
 	})}
 }
 
