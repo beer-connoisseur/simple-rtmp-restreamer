@@ -24,6 +24,12 @@ jobs:
       - name: Run all tests and reject skips
         shell: bash
         run: go test -count=1 -json ./... | python3 -u .github/scripts/check-go-tests.py
+      - name: Test quality alert rules
+        run: >-
+          docker run --rm --network none
+          -v "$PWD/monitoring/prometheus:/rules:ro" -w /rules
+          --entrypoint /bin/promtool prom/prometheus:v3.15.1
+          test rules quality-alerts.test.yml
 
   build:
     name: Publish Docker image
