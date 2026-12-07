@@ -12,6 +12,7 @@ type Registry interface {
 	GetStream(keyName string) (*ExternalStream, error)
 	GetInternalStream(keyName string) (*Stream, error)
 	Update(key *ExternalStream) error
+	SetWebhooks(keyName string, urls []string) error
 	DeleteStream(keyName string) error
 	AddStreamTarget(keyName string, target *api.PushTargetURL, targetName string) error
 	DeleteStreamTarget(keyName string, target string) error
@@ -26,8 +27,9 @@ type PushTarget struct {
 }
 
 type ExternalStream struct {
-	Name    string       `json:"name"`
-	Targets []PushTarget `json:"targets"`
+	Webhooks []string     `json:"webhooks,omitempty"`
+	Name     string       `json:"name"`
+	Targets  []PushTarget `json:"targets"`
 }
 
 type StreamStatus struct {
@@ -63,7 +65,7 @@ func (stream *Stream) toExternalStream() *ExternalStream {
 			URL:  targetURL,
 		}
 	}
-	return &ExternalStream{Name: stream.Name, Targets: targets}
+	return &ExternalStream{Name: stream.Name, Targets: targets, Webhooks: stream.WebhookURLs()}
 }
 
 func (status *streamStatus) toStreamStatus() *StreamStatus {
@@ -79,5 +81,6 @@ func (status *streamStatus) toStreamStatus() *StreamStatus {
 
 func (stream *Stream) toExternalStreamInfo() *ExternalStreamInfo {
 	es := stream.toExternalStream()
+	es.Webhooks = nil
 	return &ExternalStreamInfo{ExternalStream: *es, Status: stream.status.toStreamStatus()}
 }

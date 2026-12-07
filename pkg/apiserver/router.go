@@ -2,6 +2,7 @@ package apiserver
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"net/url"
@@ -33,9 +34,25 @@ func (router *streamRouter) Routes() {
 		r.Post("/", router.createStream())
 		r.Delete("/{id}", router.deleteBankByID())
 		r.Get("/{id}/status", router.getStreamStatusByID())
+		r.Put("/{id}/webhooks", router.setWebhooks())
 		r.Post("/{id}/targets", router.addStreamTargetByStreamID())
 		r.Delete("/{id}/targets", router.deleteStreamTargetByStreamID())
 	})
+}
+
+func (router *streamRouter) setWebhooks() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var urls []string
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&urls); err != nil || urls == nil {
+			JSONError(w, "Expected an array of webhook URLs", http.StatusBadRequest)
+			return
+		}
+		if err := router.registry.SetWebhooks(chi.URLParam(r, "id"), urls); err != nil {
+			handleErrors(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 func (router *streamRouter) getStreams() http.HandlerFunc {
@@ -170,6 +187,10 @@ func JSONError(w http.ResponseWriter, message string, code int) {
 }
 
 func handleErrors(w http.ResponseWriter, err error) {
+	if errors.Is(err, registry.ErrInvalidWebhooks) {
+		JSONError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	const logFormat = "fatal: %+v\n"
 	if strings.Contains(err.Error(), "connection refused") {
 		log.Printf(logFormat, err)

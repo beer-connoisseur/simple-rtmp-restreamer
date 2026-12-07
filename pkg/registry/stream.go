@@ -16,6 +16,7 @@ type Stream struct {
 	Name        string               `json:"name"`
 	Targets     []*api.PushTargetURL `json:"targets"`
 	TargetNames map[string]string    `json:"target_names"` // URL -> Name mapping
+	webhooks    []string
 	status      *streamStatus
 
 	targetConsumers []medias.MediaPushConsumer
@@ -30,6 +31,9 @@ type Stream struct {
 }
 
 func newStream(key *ExternalStream) (*Stream, error) {
+	if err := validateWebhooks(key.Webhooks); err != nil {
+		return nil, err
+	}
 	targets := make([]*api.PushTargetURL, len(key.Targets))
 	targetNames := make(map[string]string)
 
@@ -44,6 +48,7 @@ func newStream(key *ExternalStream) (*Stream, error) {
 
 	s := &Stream{
 		Name:            key.Name,
+		webhooks:        slices.Clone(key.Webhooks),
 		Targets:         targets,
 		TargetNames:     targetNames,
 		consumers:       make([]medias.MediaConsumer, 0, 10),

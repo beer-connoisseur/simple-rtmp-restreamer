@@ -187,6 +187,11 @@ func (r *registryImpl) updateFromExternal(key *ExternalStream) error {
 			targetNames[t.URL] = t.Name
 		}
 
+		if key.Webhooks != nil {
+			if err := stream.setWebhooks(key.Webhooks); err != nil {
+				return err
+			}
+		}
 		stream.Targets = targets
 		stream.TargetNames = targetNames
 	} else {
