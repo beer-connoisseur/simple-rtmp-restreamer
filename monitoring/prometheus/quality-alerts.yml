@@ -14,11 +14,13 @@ groups:
           problem: audio_white_noise
       - alert: RestreamerVideoBlackScreen
         expr: restreamer_ingest_video_black_screen{job="restreamer"} == 1
+        for: 1m
         labels:
           service: restreamer-quality
           problem: video_black_screen
       - alert: RestreamerVideoFrozen
         expr: restreamer_ingest_video_frozen{job="restreamer"} == 1
+        for: 1m
         labels:
           service: restreamer-quality
           problem: video_frozen
