@@ -16,8 +16,9 @@ const (
 )
 
 type registryImpl struct {
-	keys map[string]*Stream
-	mux  sync.Mutex
+	keys    map[string]*Stream
+	mux     sync.Mutex
+	saveMux sync.Mutex
 }
 
 func (r *registryImpl) GetStreams() ([]*ExternalStream, error) {
@@ -54,14 +55,12 @@ func (r *registryImpl) Update(key *ExternalStream) error {
 	if err != nil {
 		return err
 	}
-	r.savePersistent()
-	return nil
+	return r.savePersistent()
 }
 
 func (r *registryImpl) DeleteStream(keyName string) error {
 	r.deleteStream(keyName)
-	r.savePersistent()
-	return nil
+	return r.savePersistent()
 }
 
 func (r *registryImpl) GetStatus(keyName string) (*StreamStatus, error) {
@@ -79,14 +78,18 @@ func (r *registryImpl) GetStatus(keyName string) (*StreamStatus, error) {
 
 func (r *registryImpl) AddStreamTarget(keyName string, target *api.PushTargetURL, targetName string) error {
 	err := r.addStreamTarget(keyName, target, targetName)
-	r.savePersistent()
-	return err
+	if err != nil {
+		return err
+	}
+	return r.savePersistent()
 }
 
 func (r *registryImpl) DeleteStreamTarget(keyName string, target string) error {
 	err := r.deleteStreamTarget(keyName, target)
-	r.savePersistent()
-	return err
+	if err != nil {
+		return err
+	}
+	return r.savePersistent()
 }
 
 func (r *registryImpl) UpdateStatus(keyName string, lastFrameTime time.Time, bitrate uint) error {
@@ -148,24 +151,18 @@ func (r *registryImpl) loadPersistent() {
 	}
 }
 
-func (r *registryImpl) savePersistent() {
-	file, err := os.Create(REGISTRY_STORAGE_FILE)
-	if err != nil {
-		log.Printf("Failed to save restreamser registry file: %v", err)
-		return
-	}
-	defer file.Close()
-
+func (r *registryImpl) savePersistent() error {
+	r.saveMux.Lock()
+	defer r.saveMux.Unlock()
 	streams, err := r.GetStreams()
 	if err != nil {
-		log.Printf("Failed to save restreamser registry file: %v", err)
-		return
+		return err
 	}
-	err = json.NewEncoder(file).Encode(streams)
+	data, err := json.Marshal(streams)
 	if err != nil {
-		log.Printf("Failed to save restreamser registry file: %v", err)
-		return
+		return err
 	}
+	return os.WriteFile(REGISTRY_STORAGE_FILE, data, 0600)
 }
 
 // func (r *registryImpl) update(key *Stream) {
