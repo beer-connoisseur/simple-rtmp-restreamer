@@ -31,9 +31,11 @@ func (r *registryImpl) GetStreams() ([]*ExternalStream, error) {
 }
 
 func (r *registryImpl) GetStream(keyName string) (*ExternalStream, error) {
-	stream, err := r.GetInternalStream(keyName)
-	if err != nil {
-		return nil, err
+	r.mux.Lock()
+	defer r.mux.Unlock()
+	stream, ok := r.keys[keyName]
+	if !ok {
+		return nil, StreamNotFoundError{}
 	}
 	return stream.toExternalStream(), nil
 }
